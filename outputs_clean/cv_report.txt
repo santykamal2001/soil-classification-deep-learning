@@ -1,0 +1,12 @@
+CV accuracy: 69.2% +/- 10.4%
+
+               precision    recall  f1-score   support
+
+  Cinder_Soil      0.686     0.800     0.738        30
+Laterite_Soil      0.613     0.704     0.655        27
+    Peat_Soil      0.682     0.500     0.577        30
+  Yellow_Soil      0.808     0.778     0.792        27
+
+     accuracy                          0.693       114
+    macro avg      0.697     0.695     0.691       114
+ weighted avg      0.696     0.693     0.689       114

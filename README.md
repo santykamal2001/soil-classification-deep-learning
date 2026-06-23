@@ -1,66 +1,70 @@
 # 🌱 Soil Type Classification — Deep Learning
 
 Classify images of soil into **four types** — **Cinder, Laterite, Peat, Yellow** — using
-**transfer learning** with an ImageNet-pretrained **EfficientNetV2-B0** backbone, with a
-full evaluation suite and an interactive **Streamlit** dashboard.
-
-> This is a modernized rebuild of an earlier final-year project (which trained
-> LeNet/AlexNet/ResNet from scratch and served them via a basic Django app). Training deep
-> nets from scratch on ~1k images failed — **transfer learning is the correct approach.**
+**transfer learning** (EfficientNetV2-B0), with a **leakage-free, de-duplicated dataset**,
+honest **cross-validated** evaluation, and an interactive **Streamlit** dashboard.
 
 ---
 
-## 📊 Results
+## ⚠️ Important: the dataset had to be cleaned first
 
-Evaluated on a held-out test set of **90 images**:
+A perceptual-hash audit ([`audit_dataset.py`](audit_dataset.py)) of the original 1,161
+images revealed serious problems that made earlier accuracy numbers meaningless:
+
+| Problem | Finding |
+|---|---|
+| **Train/test leakage** | **100% of test images were exact duplicates of training images** |
+| **Massive redundancy** | Only **114 of 1,161 images are genuinely unique** (~28 per class) |
+| Class imbalance | Peat had 360 train images but only 11 in test |
+| Inconsistent sizes | 130–999 px wide |
+
+A naïve model "scores 100%" simply by memorizing training images that reappear in the
+test set. **That number is fake.** This project fixes it.
+
+---
+
+## 📊 Honest results (5-fold leakage-free cross-validation, 114 unique images)
 
 | Metric | Score |
 |---|---|
-| **Test accuracy** | **100%** |
-| Macro precision / recall / F1 | 1.000 / 1.000 / 1.000 |
-| Training time | ~3 minutes on CPU |
+| **Cross-validated accuracy** | **69.2% ± 10.4%** |
+| Macro precision / recall / F1 | 0.697 / 0.695 / 0.691 |
 
-| | precision | recall | f1-score | support |
+| class | precision | recall | f1-score | support |
 |---|---|---|---|---|
-| Cinder Soil | 1.000 | 1.000 | 1.000 | 26 |
-| Laterite Soil | 1.000 | 1.000 | 1.000 | 23 |
-| Peat Soil | 1.000 | 1.000 | 1.000 | 11 |
-| Yellow Soil | 1.000 | 1.000 | 1.000 | 30 |
+| Cinder Soil | 0.686 | 0.800 | 0.738 | 30 |
+| Laterite Soil | 0.613 | 0.704 | 0.655 | 27 |
+| Peat Soil | 0.682 | 0.500 | 0.577 | 30 |
+| Yellow Soil | 0.808 | 0.778 | 0.792 | 27 |
 
-![Confusion matrix](outputs/confusion_matrix.png)
-![Training curves](outputs/training_curves.png)
+![Confusion matrix](outputs_clean/cv_confusion_matrix.png)
+
+> Every image is scored by a model that **never saw it** during training, so this number is
+> trustworthy. It is lower than the old "100%" because it is *real*. The hardest class is
+> **Peat** (often confused with others). **The main bottleneck is data: only ~114 unique
+> images.** Collecting more genuinely distinct photos per class is the single biggest lever
+> for higher accuracy.
 
 ---
 
-## 🏗️ Architecture
+## 🏗️ Pipeline
 
 ```
-                ┌─────────────────────────────────────────────────────────┐
-                │                       dataset/                          │
-                │     train/ (1071 imgs)        test/ (90 imgs, held-out) │
-                │     Cinder · Laterite · Peat · Yellow                   │
-                └───────────────────────────┬─────────────────────────────┘
-                                            │  image_dataset_from_directory
-                                            │  + tf.data cache / prefetch
-                                            ▼
-        ┌───────────────────────────────────────────────────────────────────┐
-        │                         MODEL (Keras)                             │
-        │  Input 224×224×3                                                   │
-        │     └─ Augmentation layers (flip / rotate / zoom / contrast)      │
-        │     └─ EfficientNetV2-B0  (ImageNet weights, built-in normalize)  │
-        │           Phase 1: frozen  →  Phase 2: top-40 layers fine-tuned   │
-        │     └─ GlobalAvgPool → Dropout(0.3) → Dense(4, softmax)           │
-        └───────────────────────────┬───────────────────────────────────────┘
-                                    │
-              ┌─────────────────────┼─────────────────────┐
-              ▼                     ▼                     ▼
-       train_evaluate.py        predict.py           app.py (Streamlit)
-       ─────────────────        ──────────           ──────────────────
-       • two-phase training     • single-image       • 🔮 Predict
-       • EarlyStopping/ReduceLR    inference          • 📊 Performance
-       • classification report  • bilinear resize     • 📈 Analytics
-       • confusion matrix          (matches training)
-       • saves .keras model
+  dataset/ (1,161 raw imgs, heavy duplication, 100% train/test leakage)
+        │
+        ▼  audit_dataset.py          → quantifies corruption / duplicates / leakage
+        ▼  build_clean_dataset.py    → dHash clustering → keep 1 image per unique scene,
+        │                              group-aware split (no scene spans train & test)
+        ▼
+  dataset_clean/ (114 unique imgs, train/val/test, leakage-free)
+        │
+        ▼  train_clean.py
+        ├── EfficientNetV2-B0 (ImageNet) + strong augmentation + fine-tuning
+        ├── 5-fold stratified cross-validation → honest accuracy + out-of-fold report
+        └── final model saved for inference
+        │
+        ├──► predict.py   single image + Test-Time Augmentation
+        └──► app.py       Streamlit dashboard (Predict / Performance / Analytics)
 ```
 
 ---
@@ -71,48 +75,51 @@ Evaluated on a held-out test set of **90 images**:
 .
 ├── README.md
 ├── requirements.txt
-├── train_evaluate.py        # transfer-learning training + full evaluation
-├── predict.py               # CLI single-image prediction
-├── app.py                   # Streamlit UI (Predict / Performance / Analytics)
-├── dataset/                 # soil images: train/ + test/, 4 classes
-└── outputs/                 # metrics, confusion matrix, training curves
-                             # (the trained .keras model is git-ignored — regenerate it)
+├── audit_dataset.py          # dataset noise / duplicate / leakage audit
+├── build_clean_dataset.py    # de-duplicate + build leakage-free split
+├── train_clean.py            # ⭐ honest cross-validated training (recommended)
+├── train_evaluate.py         # original single-split transfer-learning script
+├── predict.py                # single-image prediction with Test-Time Augmentation
+├── app.py                    # Streamlit UI (Predict / Performance / Analytics)
+├── dataset/                  # raw images (kept for the audit / reproducibility)
+└── outputs_clean/            # cross-val report + confusion matrix
+                              # (trained .keras model is git-ignored — regenerate it)
 ```
 
-> The trained model (`outputs/soil_efficientnetv2b0.keras`) is **git-ignored**.
-> Run `train_evaluate.py` (~3 min) to regenerate it before using `predict.py` / `app.py`.
+> Trained weights and `dataset_clean/` are **git-ignored** (derived artifacts). Regenerate
+> them with the commands below (~5 min total).
 
 ---
 
 ## 🚀 Quick start
 
 ```bash
-# 1. Install dependencies
-pip install -r requirements.txt          # use tensorflow-macos on Apple Silicon
+pip install -r requirements.txt          # tensorflow-macos on Apple Silicon
 
-# 2. Train + evaluate (creates outputs/)
-python train_evaluate.py
+python audit_dataset.py                  # (optional) see the leakage/noise report
+python build_clean_dataset.py            # -> dataset_clean/  (de-duplicated, leakage-free)
+python train_clean.py                    # -> cross-val results + final model in outputs_clean/
 
-# 3a. Predict a single image
-python predict.py dataset/test/Yellow_Soil/"test (1).jpg"
-
-# 3b. Launch the interactive dashboard
-streamlit run app.py
+python predict.py dataset_clean/test/Yellow_Soil/Yellow_Soil_000.jpg   # single prediction (TTA)
+streamlit run app.py                     # interactive dashboard
 ```
 
 The dashboard has three tabs:
-- **🔮 Predict** — upload a soil photo → predicted class + probability chart
-- **📊 Model Performance** — test accuracy, per-class precision/recall/F1, confusion matrix
-- **📈 Dataset Analytics** — class distribution + sample gallery
+- **🔮 Predict** — upload a soil photo → class + confidence (Test-Time Augmentation)
+- **📊 Model Performance** — cross-validated accuracy, per-class P/R/F1, confusion matrix
+- **📈 Dataset Analytics** — de-duplicated class distribution + sample gallery
 
 ---
 
 ## 🧰 Tech stack
 
-**TensorFlow / Keras** (EfficientNetV2 transfer learning) · **scikit-learn** (metrics) ·
-**Streamlit** (UI) · **matplotlib / seaborn** (visualization) · **pandas / NumPy**.
+**TensorFlow / Keras** (EfficientNetV2 transfer learning) · **scikit-learn**
+(StratifiedKFold, metrics) · **Pillow + NumPy** (perceptual-hash de-duplication) ·
+**Streamlit** (UI) · **matplotlib / seaborn**.
 
-## 📜 Dataset
+## 🔭 How to push accuracy higher (honestly)
 
-~1,161 soil images across 4 classes, split into `train/` (1,071) and a held-out
-`test/` (90).
+1. **More unique data** — the dataset has only ~114 distinct images; this caps accuracy.
+2. Higher-resolution backbone (EfficientNetV2-S) once more data exists.
+3. Per-class hard-example review (Peat is the weakest class).
+4. Test-Time Augmentation (already used in `predict.py`) and model ensembling.

@@ -1,0 +1,13 @@
+# Core deep learning
+tensorflow==2.15.0          # use tensorflow-macos==2.15.0 on Apple Silicon if needed
+
+# Data / evaluation
+numpy==1.26.4
+pandas
+scikit-learn
+matplotlib
+seaborn
+pillow
+
+# Modern UI
+streamlit

@@ -23,27 +23,29 @@ test set. **That number is fake.** This project fixes it.
 
 ---
 
-## 📊 Honest results (5-fold leakage-free cross-validation, 114 unique images)
+## 📊 Honest results (5-fold leakage-free cross-validation)
 
-| Metric | Score |
+| Pipeline | Cross-validated accuracy |
 |---|---|
-| **Cross-validated accuracy** | **69.2% ± 10.4%** |
-| Macro precision / recall / F1 | 0.697 / 0.695 / 0.691 |
+| `train_clean.py` (1 image/scene, strong aug) | 69.2% ± 10.4% |
+| **`train_improved.py` (all images, color-preserving aug, deeper fine-tune, TTA)** | **84.7% ± 4.0%** |
+
+Best model — per-class metrics (out-of-fold over all 1,161 images):
 
 | class | precision | recall | f1-score | support |
 |---|---|---|---|---|
-| Cinder Soil | 0.686 | 0.800 | 0.738 | 30 |
-| Laterite Soil | 0.613 | 0.704 | 0.655 | 27 |
-| Peat Soil | 0.682 | 0.500 | 0.577 | 30 |
-| Yellow Soil | 0.808 | 0.778 | 0.792 | 27 |
+| Cinder Soil | 0.712 | 0.932 | 0.807 | 265 |
+| Laterite Soil | 0.870 | 0.840 | 0.855 | 263 |
+| Peat Soil | 0.907 | 0.709 | 0.796 | 371 |
+| Yellow Soil | 0.937 | 0.966 | 0.951 | 262 |
 
-![Confusion matrix](outputs_clean/cv_confusion_matrix.png)
+![Confusion matrix](outputs_improved/cv_confusion_matrix.png)
 
-> Every image is scored by a model that **never saw it** during training, so this number is
-> trustworthy. It is lower than the old "100%" because it is *real*. The hardest class is
-> **Peat** (often confused with others). **The main bottleneck is data: only ~114 unique
-> images.** Collecting more genuinely distinct photos per class is the single biggest lever
-> for higher accuracy.
+> Every image is scored by a model that **never saw it** during training (group-aware
+> cluster split), so this number is trustworthy — unlike the old fake "100%". **Yellow** is
+> essentially solved (F1 0.95); **Peat** (recall 0.71, confused with the visually similar
+> dark Cinder) is the main remaining error. Next levers: fold ensembling, EfficientNetV2-S,
+> higher input resolution, and more Peat-vs-Cinder examples.
 
 ---
 
@@ -58,10 +60,12 @@ test set. **That number is fake.** This project fixes it.
         ▼
   dataset_clean/ (114 unique imgs, train/val/test, leakage-free)
         │
-        ▼  train_clean.py
-        ├── EfficientNetV2-B0 (ImageNet) + strong augmentation + fine-tuning
-        ├── 5-fold stratified cross-validation → honest accuracy + out-of-fold report
-        └── final model saved for inference
+        ▼  train_improved.py   ⭐ best pipeline (84.7%)
+        ├── ALL images, split by CLUSTER (StratifiedGroupKFold) → leakage-free, ~10x data
+        ├── EfficientNetV2-B0 + colour-preserving augmentation + deep fine-tune + class weights
+        ├── 5-fold cross-validation with Test-Time Augmentation → honest out-of-fold report
+        │
+        ▼  train_clean.py       baseline (69.2%, 1 image/scene)
         │
         ├──► predict.py   single image + Test-Time Augmentation
         └──► app.py       Streamlit dashboard (Predict / Performance / Analytics)
@@ -77,13 +81,15 @@ test set. **That number is fake.** This project fixes it.
 ├── requirements.txt
 ├── audit_dataset.py          # dataset noise / duplicate / leakage audit
 ├── build_clean_dataset.py    # de-duplicate + build leakage-free split
-├── train_clean.py            # ⭐ honest cross-validated training (recommended)
+├── train_improved.py         # ⭐ best pipeline: cluster-split CV, 84.7% (recommended)
+├── train_clean.py            # baseline: 1 image/scene, 69.2%
 ├── train_evaluate.py         # original single-split transfer-learning script
 ├── predict.py                # single-image prediction with Test-Time Augmentation
 ├── app.py                    # Streamlit UI (Predict / Performance / Analytics)
 ├── dataset/                  # raw images (kept for the audit / reproducibility)
-└── outputs_clean/            # cross-val report + confusion matrix
-                              # (trained .keras model is git-ignored — regenerate it)
+├── outputs_improved/         # ⭐ best cross-val report + confusion matrix
+└── outputs_clean/            # baseline cross-val report + confusion matrix
+                              # (trained .keras models are git-ignored — regenerate them)
 ```
 
 > Trained weights and `dataset_clean/` are **git-ignored** (derived artifacts). Regenerate
@@ -98,9 +104,10 @@ pip install -r requirements.txt          # tensorflow-macos on Apple Silicon
 
 python audit_dataset.py                  # (optional) see the leakage/noise report
 python build_clean_dataset.py            # -> dataset_clean/  (de-duplicated, leakage-free)
-python train_clean.py                    # -> cross-val results + final model in outputs_clean/
 
-python predict.py dataset_clean/test/Yellow_Soil/Yellow_Soil_000.jpg   # single prediction (TTA)
+python train_improved.py                 # ⭐ best pipeline -> 84.7% CV, outputs_improved/
+# python train_clean.py                  #   baseline -> 69.2% CV, outputs_clean/
+
 streamlit run app.py                     # interactive dashboard
 ```
 
@@ -117,9 +124,10 @@ The dashboard has three tabs:
 (StratifiedKFold, metrics) · **Pillow + NumPy** (perceptual-hash de-duplication) ·
 **Streamlit** (UI) · **matplotlib / seaborn**.
 
-## 🔭 How to push accuracy higher (honestly)
+## 🔭 How to push accuracy past 84.7% (honestly)
 
-1. **More unique data** — the dataset has only ~114 distinct images; this caps accuracy.
-2. Higher-resolution backbone (EfficientNetV2-S) once more data exists.
-3. Per-class hard-example review (Peat is the weakest class).
-4. Test-Time Augmentation (already used in `predict.py`) and model ensembling.
+1. **Fold ensembling** — average the 5 cross-validation models (~+2–4%, basically free).
+2. **EfficientNetV2-S** backbone + **higher input resolution** (260–300px) for the dark
+   Cinder/Peat texture separation.
+3. **More Peat-vs-Cinder examples** — Peat (recall 0.71) is the only weak class left.
+4. The dataset has only ~114 genuinely unique scenes; more distinct photos is the ceiling-lifter.

@@ -82,8 +82,11 @@ Best model — per-class metrics (out-of-fold over all 1,161 images):
 ├── audit_dataset.py          # dataset noise / duplicate / leakage audit
 ├── build_clean_dataset.py    # de-duplicate + build leakage-free split
 ├── train_improved.py         # ⭐ best pipeline: cluster-split CV, 84.7% (recommended)
+├── save_final_improved.py    # trains ONE deployable model with the 84.7% recipe
 ├── train_clean.py            # baseline: 1 image/scene, 69.2%
+├── train_v2.py               # experiment: crop ingestion + error dump (81.9%, kept for reference)
 ├── train_evaluate.py         # original single-split transfer-learning script
+├── make_montages.py          # per-class image grids used for visual error analysis
 ├── predict.py                # single-image prediction with Test-Time Augmentation
 ├── app.py                    # Streamlit UI (Predict / Performance / Analytics)
 ├── dataset/                  # raw images (kept for the audit / reproducibility)
@@ -105,10 +108,12 @@ pip install -r requirements.txt          # tensorflow-macos on Apple Silicon
 python audit_dataset.py                  # (optional) see the leakage/noise report
 python build_clean_dataset.py            # -> dataset_clean/  (de-duplicated, leakage-free)
 
-python train_improved.py                 # ⭐ best pipeline -> 84.7% CV, outputs_improved/
+python train_improved.py                 # ⭐ best pipeline -> 84.7% CV report, outputs_improved/
+python save_final_improved.py            # trains the deployable model the dashboard/predict use
 # python train_clean.py                  #   baseline -> 69.2% CV, outputs_clean/
 
-streamlit run app.py                     # interactive dashboard
+python predict.py dataset/test/Yellow_Soil/"test (1).jpg"   # single prediction (TTA)
+streamlit run app.py                     # interactive dashboard (shows 84.7% + predictions)
 ```
 
 The dashboard has three tabs:

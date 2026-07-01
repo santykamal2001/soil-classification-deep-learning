@@ -18,9 +18,9 @@ import pandas as pd
 import streamlit as st
 
 HERE     = os.path.dirname(os.path.abspath(__file__))
-OUT      = os.path.join(HERE, "outputs_clean")
+OUT      = os.path.join(HERE, "outputs_improved")
 DATA     = os.path.join(HERE, "dataset_clean")
-MODEL    = os.path.join(OUT, "soil_clean_efficientnetv2b0.keras")
+MODEL    = os.path.join(OUT, "soil_improved_efficientnetv2b0.keras")
 IMG_SIZE = (224, 224)
 
 st.set_page_config(page_title="Soil Classifier", page_icon="🌱", layout="wide")
@@ -74,14 +74,14 @@ def dataset_counts():
 
 # ----------------------------------------------------------------- guard
 if not os.path.exists(MODEL):
-    st.error("Clean model not found. Run `python build_clean_dataset.py` then "
-             "`python train_clean.py` first.")
+    st.error("Improved model not found. Run `python build_clean_dataset.py`, then "
+             "`python save_final_improved.py` (and `python train_improved.py` for the CV report).")
     st.stop()
 
 # ----------------------------------------------------------------- header
 st.title("🌱 Soil Type Classifier")
 st.caption("EfficientNetV2-B0 transfer learning · de-duplicated, leakage-free dataset · "
-           "honestly cross-validated")
+           "84.7% cross-validated accuracy")
 
 tab_pred, tab_perf, tab_data = st.tabs(
     ["🔮 Predict", "📊 Model Performance", "📈 Dataset Analytics"])

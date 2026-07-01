@@ -13,13 +13,18 @@ import numpy as np
 import tensorflow as tf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# Prefer the clean/honest model; fall back to the legacy one if it isn't trained yet.
-CLEAN = os.path.join(HERE, "outputs_clean", "soil_clean_efficientnetv2b0.keras")
-if os.path.exists(CLEAN):
-    MODEL, OUT = CLEAN, os.path.join(HERE, "outputs_clean")
+# Prefer the best (improved, 84.7%) model; fall back to clean, then legacy.
+CANDIDATES = [
+    ("outputs_improved", "soil_improved_efficientnetv2b0.keras"),
+    ("outputs_clean",    "soil_clean_efficientnetv2b0.keras"),
+    ("outputs",          "soil_efficientnetv2b0.keras"),
+]
+for folder, fname in CANDIDATES:
+    if os.path.exists(os.path.join(HERE, folder, fname)):
+        OUT, MODEL = os.path.join(HERE, folder), os.path.join(HERE, folder, fname)
+        break
 else:
-    OUT = os.path.join(HERE, "outputs")
-    MODEL = os.path.join(OUT, "soil_efficientnetv2b0.keras")
+    raise SystemExit("No trained model found — run save_final_improved.py first.")
 IMG_SIZE = (224, 224)
 
 model = tf.keras.models.load_model(MODEL)
